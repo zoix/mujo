@@ -1,5 +1,7 @@
 # Packages that are only in the AUR, one per line, each with the reason it is
-# not in pacman.txt. install.sh bootstraps an AUR helper only if this file
-# lists at least one package.
+# not in pacman.txt. install.sh installs them with yay (or paru), after
+# offering to install yay itself where there is no helper yet.
 #
-# Empty: every package mujo needs is in the official repositories.
+# Empty: every package mujo needs is in the official repositories. A browser
+# from the AUR (zen-browser-bin) is the answer to the installer's browser
+# question, not a line here.

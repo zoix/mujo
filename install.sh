@@ -322,7 +322,7 @@ EOF
 # ---------------------------------------------------------------- questions
 
 ANS_LAYOUT='' ANS_VARIANT='' ANS_OPTIONS='' ANS_TZ='' ANS_EDITOR='' ANS_BROWSER=''
-DO_DM=0 DO_LOCALE=0 DO_RETIRE=0 DO_REMOVE=0 DO_VICINAE=0 DO_FPRINT=0
+DO_DM=0 DO_LOCALE=0 DO_RETIRE=0 DO_REMOVE=0 DO_VICINAE=0 DO_FPRINT=0 DO_AUR=0
 DM_CURRENT=''
 REPLACED_PRESENT=()
 
@@ -385,9 +385,15 @@ questions() {
   ask ANS_EDITOR "Editor command (nvim, helix, vim, nano, ...)" "${def:-nano}"
 
   def=$(cfg_get '.install.browser')
-  ask ANS_BROWSER "Browser package to install (firefox, chromium, or none)" "${def:-none}"
+  ask ANS_BROWSER "Browser package to install (firefox, chromium, zen-browser-bin from the AUR, or none)" "${def:-none}"
 
   if (( ! SKIP_SYSTEM )); then
+    # The AUR holds what the official repositories do not (Zen Browser, for
+    # one). yay builds and installs from it, and with it there
+    # `mujo pkg install` and `mujo update` cover the AUR too.
+    if ! aur_helper >/dev/null; then
+      confirm DO_AUR "Install yay, the helper for packages from the AUR?" y
+    fi
     detect_dm
     if [[ -n $DM_CURRENT ]]; then
       info "The login screen is $DM_CURRENT. mujo uses greetd with tuigreet."
@@ -831,6 +837,57 @@ is_framework() {
   [[ $(cat "$SYSROOT/sys/class/dmi/id/sys_vendor" 2>/dev/null) == Framework ]]
 }
 
+# The AUR helper that is installed: yay or paru.
+aur_helper() {
+  local h
+  for h in yay paru; do
+    command -v "$h" >/dev/null 2>&1 && { echo "$h"; return 0; }
+  done
+  return 1
+}
+
+# yay is itself only in the AUR, so the first one is built by hand: the
+# prebuilt yay-bin, with makepkg (which needs base-devel).
+do_aur_bootstrap() {
+  local tmp
+  sudo pacman -S --needed --noconfirm base-devel git
+  tmp=$(mktemp -d)
+  git clone --depth 1 https://aur.archlinux.org/yay-bin.git "$tmp/yay-bin"
+  (cd "$tmp/yay-bin" && makepkg -si --noconfirm)
+  rm -rf -- "$tmp"
+}
+
+do_aur_install() {
+  local helper
+  helper=$(aur_helper) || fail "no AUR helper (yay or paru) is installed"
+  "$helper" -S --needed --noconfirm "$@"
+}
+
+# Packages that are only in the AUR: packages/aur.txt, and a browser that
+# the official repositories do not have. Filled by system_packages.
+declare -a AUR_WANT=()
+
+system_aur() {
+  step "Packages from the AUR"
+  if aur_helper >/dev/null; then
+    ok "$(aur_helper) is installed"
+  elif (( DO_AUR )); then
+    act "install yay (pacman -S base-devel git, then build yay-bin from the AUR)" do_aur_bootstrap
+  else
+    info "no AUR helper, as you chose; 'mujo pkg install' and 'mujo update' cover the official repositories only"
+  fi
+  local -a missing=()
+  local p
+  for p in "${AUR_WANT[@]}"; do
+    pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p")
+  done
+  if (( ${#missing[@]} )); then
+    act "install from the AUR: ${missing[*]}" do_aur_install "${missing[@]}"
+  elif (( ${#AUR_WANT[@]} )); then
+    ok "all ${#AUR_WANT[@]} AUR package(s) are installed"
+  fi
+}
+
 editor_package() {
   case $1 in
     nvim) echo neovim ;;
@@ -858,13 +915,20 @@ system_packages() {
   # framework_tool: the charge limit on a Framework laptop.
   is_framework && want+=(framework-system)
   local p
+  mapfile -t AUR_WANT < <(read_list "$REPO/packages/aur.txt")
   for p in "${want[@]}"; do
-    pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p")
+    pacman -Q "$p" >/dev/null 2>&1 && continue
+    if pacman -Si "$p" >/dev/null 2>&1; then
+      missing+=("$p")
+    else
+      # Not in the official repositories: left to the AUR step.
+      AUR_WANT+=("$p")
+    fi
   done
+  if (( ${#AUR_WANT[@]} )) && ! aur_helper >/dev/null && (( ! DO_AUR )); then
+    fail "not in the official repositories, and no AUR helper to get them with: ${AUR_WANT[*]}"
+  fi
   if (( ${#missing[@]} )); then
-    for p in "${missing[@]}"; do
-      pacman -Si "$p" >/dev/null 2>&1 || fail "package '$p' is not in the official repos"
-    done
     act "pacman -S --needed ${missing[*]}" do_pacman_install "${missing[@]}"
   else
     ok "all ${#want[@]} packages are installed"
@@ -880,9 +944,6 @@ system_packages() {
     act "mark as explicitly installed: ${asdeps[*]}" sudo pacman -D --asexplicit "${asdeps[@]}"
   else
     ok "mujo's packages are all marked as explicitly installed"
-  fi
-  if [[ -n $(read_list "$REPO/packages/aur.txt") ]]; then
-    fail "packages/aur.txt lists packages, but the AUR bootstrap is not part of this installer yet"
   fi
 }
 
@@ -1143,6 +1204,7 @@ main() {
     trap stop_keepalive EXIT
     sudo_keepalive
     system_packages
+    system_aur
   fi
   user_steps
   if (( ! SKIP_SYSTEM )); then

@@ -34,7 +34,12 @@ guessing. Every run is appended to `~/.local/state/mujo/install.log`.
    run (`~/.config/mujo/config.json`, key `install`), then from the system.
 3. **The plan.** Every link, every file that will be backed up, every stow
    package that will be unfolded or unstowed (with the links it removes).
-4. **Packages** from `packages/pacman.txt` (`pacman -S --needed`).
+4. **Packages** from `packages/pacman.txt` (`pacman -S --needed`). Then the
+   AUR: where neither `yay` nor `paru` is installed, the installer asks
+   whether to install `yay` (default: yes; it installs `base-devel` and
+   builds `yay-bin`). A browser that only the AUR has, such as
+   `zen-browser-bin`, is installed through it. With a helper in place
+   `mujo pkg install` and `mujo update` cover the AUR too.
 5. **Your home directory.**
    - Folded stow links that mujo needs to write into (for example
      `~/.local/bin` pointing into another stow tree) are unfolded: the
