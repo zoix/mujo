@@ -1024,6 +1024,8 @@ system_files() {
   fi
   local before=$CHANGES
   install_etc "$REPO/system/vtrgb/mujo-vtrgb.service" /etc/systemd/system/mujo-vtrgb.service
+  # The login screen is drawn after the boot messages, not under them.
+  install_etc "$REPO/system/greetd/10-mujo-idle.conf" /etc/systemd/system/greetd.service.d/10-mujo-idle.conf
   # Lets `mujo time auto` change the time zone without a password prompt.
   install_etc "$REPO/system/polkit/49-mujo-timezone.rules" /etc/polkit-1/rules.d/49-mujo-timezone.rules
   # Sets the charge limit again at every start: a Framework's firmware

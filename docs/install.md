@@ -58,7 +58,8 @@ guessing. Every run is appended to `~/.local/state/mujo/install.log`.
      you have not chosen a program for in `mimeapps.list` are set, and
      `mujo uninstall` takes exactly those back.
 6. **`/etc`.** The greetd config and console palette (generated, staged in
-   `~/.local/state/mujo/theme/system/`), `mujo-vtrgb.service`, and the udev
+   `~/.local/state/mujo/theme/system/`), `mujo-vtrgb.service`, a greetd drop-in
+   that keeps late boot messages off the login screen, and the udev
    rule that lets `mujo voyager flash` write to the keyboard. Each file
    is shown as a diff or in full before it is written; the previous version is
    backed up.
