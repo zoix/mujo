@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Installed by mujo as /etc/initcpio/install/mujo-resume.
+
+build() {
+    add_runscript
+}
+
+help() {
+    cat <<HELPEOF
+Shows the kernel's progress while a hibernated session is read back.
+Place it directly before the 'resume' hook.
+HELPEOF
+}

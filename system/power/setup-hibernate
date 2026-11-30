@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Sets this machine up to hibernate: a swap file on the encrypted btrfs
+# root, the initramfs hook and kernel parameters that resume from it, and
+# the sleep policy next to this file. Run as root; safe to run again.
+#
+#   sudo system/power/setup-hibernate [--size 64g]
+#
+# Assumes what archinstall made here: btrfs on /dev/mapper/*, mkinitcpio
+# with the busybox 'encrypt' hook, systemd-boot. It stops, changing
+# nothing, when it finds something else. Changed files keep a .mujo-bak copy.
+set -euo pipefail
+
+size=64g
+[[ ${1:-} == --size && -n ${2:-} ]] && size=$2
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+say() { printf '==> %s\n' "$*"; }
+die() { printf 'setup-hibernate: %s\n' "$*" >&2; exit 1; }
+
+(( EUID == 0 )) || die "run with sudo"
+[[ $(findmnt -no FSTYPE /) == btrfs ]] || die "/ is not btrfs"
+dev=$(findmnt -no SOURCE / | sed 's/\[.*//')
+[[ $dev == /dev/mapper/* ]] || die "/ is not on a /dev/mapper device ($dev)"
+uuid=$(findmnt -no UUID /)
+grep -q '^HOOKS=(.*\bencrypt\b.*filesystems' /etc/mkinitcpio.conf || die "mkinitcpio HOOKS are not the 'encrypt ... filesystems' layout"
+shopt -s nullglob
+entries=(/boot/loader/entries/*.conf)
+(( ${#entries[@]} )) || die "no systemd-boot entries in /boot/loader/entries"
+
+keep() { [[ -e $1.mujo-bak ]] || cp -a -- "$1" "$1.mujo-bak"; }
+
+# 1. A subvolume of its own, so snapshots of / never include the swap file.
+swapfile=/swap/swapfile
+if ! findmnt -n /swap >/dev/null; then
+  say "Creating the @swap subvolume, mounted at /swap"
+  top=$(mktemp -d)
+  mount -o subvolid=5 "$dev" "$top"
+  [[ -d $top/@swap ]] || btrfs subvolume create "$top/@swap" >/dev/null
+  umount "$top"; rmdir "$top"
+  mkdir -p /swap
+  if ! grep -qE '[[:space:]]/swap[[:space:]]' /etc/fstab; then
+    keep /etc/fstab
+    printf '\n# mujo: swap file for hibernation\nUUID=%s\t/swap\tbtrfs\trw,noatime,subvol=/@swap\t0 0\n' "$uuid" >>/etc/fstab
+  fi
+  mount /swap
+fi
+if [[ ! -f $swapfile ]]; then
+  say "Creating a $size swap file"
+  btrfs filesystem mkswapfile --size "$size" "$swapfile" >/dev/null
+fi
+if ! grep -qE "^${swapfile}[[:space:]]" /etc/fstab; then
+  keep /etc/fstab
+  # Lower priority than zram: it holds the hibernation image, not daily swap.
+  printf '%s\tnone\tswap\tdefaults,pri=0\t0 0\n' "$swapfile" >>/etc/fstab
+fi
+swapon --show=NAME --noheadings | grep -qx "$swapfile" || swapon -p 0 "$swapfile"
+
+# 2. Resume: the hook in the initramfs, the place on the kernel command line.
+offset=$(btrfs inspect-internal map-swapfile -r "$swapfile")
+[[ $offset =~ ^[0-9]+$ ]] || die "could not read the swap file's offset"
+rebuild=0
+if ! cmp -s "$here/initcpio-hook" /etc/initcpio/hooks/mujo-resume \
+  || ! cmp -s "$here/initcpio-install" /etc/initcpio/install/mujo-resume; then
+  install -Dm644 "$here/initcpio-hook" /etc/initcpio/hooks/mujo-resume
+  install -Dm644 "$here/initcpio-install" /etc/initcpio/install/mujo-resume
+  rebuild=1
+fi
+if ! grep -q '^HOOKS=(.*\bresume\b' /etc/mkinitcpio.conf; then
+  say "Adding the resume hook to the initramfs"
+  keep /etc/mkinitcpio.conf
+  sed -i -E '/^HOOKS=\(/ s/\bencrypt\b/encrypt resume/' /etc/mkinitcpio.conf
+  rebuild=1
+fi
+# mujo-resume, directly before resume: progress while a session is read back.
+if ! grep -q '^HOOKS=(.*\bmujo-resume resume\b' /etc/mkinitcpio.conf; then
+  keep /etc/mkinitcpio.conf
+  sed -i -E '/^HOOKS=\(/ s/ resume\b/ mujo-resume resume/' /etc/mkinitcpio.conf
+  rebuild=1
+fi
+if (( rebuild )); then
+  say "Rebuilding the initramfs"
+  mkinitcpio -P
+fi
+# The kernel compresses the image with three threads unless told otherwise,
+# which leaves most of the processor idle while the write is what you wait
+# for. One per core, for the save (now) and for the way back (next start).
+threads=
+if [[ -w /sys/power/hibernate_compression_threads ]]; then
+  threads=$(( $(nproc) / 2 ))
+  (( threads >= 3 )) || threads=3
+  echo "$threads" >/sys/power/hibernate_compression_threads 2>/dev/null || threads=
+fi
+for entry in "${entries[@]}"; do
+  grep -q '^options ' "$entry" || continue
+  want="resume=$dev resume_offset=$offset${threads:+ hibernate_compression_threads=$threads}"
+  grep -q "^options .*$want" "$entry" && continue
+  say "Kernel parameters in ${entry##*/}"
+  keep "$entry"
+  sed -i -E "/^options / { s/ resume=[^ ]+//; s/ resume_offset=[^ ]+//; s/ hibernate_compression_threads=[^ ]+//; s|\$| $want|; }" "$entry"
+done
+
+# 3. The policy: lid and power button, the delay, the empty battery.
+say "Sleep policy"
+install -Dm644 "$here/logind.conf" /etc/systemd/logind.conf.d/50-mujo.conf
+install -Dm644 "$here/sleep.conf"  /etc/systemd/sleep.conf.d/50-mujo.conf
+install -Dm644 "$here/upower.conf" /etc/UPower/UPower.conf.d/50-mujo.conf
+for unit in systemd-hibernate systemd-suspend-then-hibernate; do
+  install -Dm644 "$here/hibernate-dropin.conf" "/etc/systemd/system/$unit.service.d/50-mujo.conf"
+done
+# After a long sleep systemd killed logind for not answering while frozen,
+# and the pointer was dead on waking: see no-watchdog.conf.
+for unit in systemd-logind systemd-journald systemd-udevd systemd-timesyncd systemd-userdbd; do
+  install -Dm644 "$here/no-watchdog.conf" "/etc/systemd/system/$unit.service.d/50-mujo-no-watchdog.conf"
+done
+# An earlier version switched to a text console to show a "saving" notice.
+# Coming back from that console, the lock screen had lost the keyboard and
+# its password field needed a click first. Removed.
+rm -f /usr/local/lib/mujo/hibernate-progress /etc/systemd/system/systemd-hibernate.service.d/60-mujo-progress.conf
+rmdir /usr/local/lib/mujo 2>/dev/null || true
+systemctl daemon-reload
+# An earlier version of this script made the image as small as possible,
+# which made the kernel squeeze memory into zram for over a minute. Undone:
+# back to the kernel's default of two fifths of memory.
+if [[ -e /etc/tmpfiles.d/mujo-hibernate.conf ]]; then
+  rm -f /etc/tmpfiles.d/mujo-hibernate.conf
+  awk '/^MemTotal:/ { printf "%d\n", $2 * 1024 * 2 / 5 }' /proc/meminfo >/sys/power/image_size
+fi
+# reload, not restart: restarting logind would end the session
+systemctl reload systemd-logind
+systemctl restart upower
+
+say "Done. No restart needed; try it with: systemctl hibernate"
+say "Writing memory to disk takes about a minute here, most of it with a dark screen; leave the power button alone until the power light is off."

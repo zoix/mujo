@@ -43,5 +43,8 @@ hl.config({
         -- click on a notification take you to the window that sent it,
         -- even on another workspace.
         focus_on_activate = true,
+        -- A screen that is off comes back on any key or pointer movement.
+        key_press_enables_dpms  = true,
+        mouse_move_enables_dpms = true,
     },
 })

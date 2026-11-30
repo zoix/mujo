@@ -1,0 +1,16 @@
+#!/usr/bin/ash
+# Installed by mujo as /etc/initcpio/hooks/mujo-resume, run just before the
+# resume hook. Lets the kernel's "loading image" progress through while a
+# hibernated session is read back, instead of a still screen; an ordinary
+# start is made quiet again once the root filesystem is mounted.
+
+run_hook() {
+    [ -n "$(getarg resume)" ] || return 0
+    echo 7 >/proc/sys/kernel/printk
+}
+
+run_latehook() {
+    local level
+    level="$(getarg loglevel)"
+    echo "${level:-4}" >/proc/sys/kernel/printk
+}

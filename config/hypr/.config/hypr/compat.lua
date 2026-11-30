@@ -54,6 +54,11 @@ hl.env("OZONE_PLATFORM", "wayland")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 
+-- Bitwarden keeps its vault key in the kernel keyring. Left to choose, it
+-- uses "secret memory" (memfd_secret), and the kernel refuses to hibernate
+-- for as long as any process holds some: the lid could then only sleep.
+hl.env("SECURE_KEY_CONTAINER_BACKEND", "keyctl")
+
 -- Secret Service (org.freedesktop.secrets) for apps that store credentials
 -- through libsecret: Bitwarden and other Electron apps' "safe storage",
 -- Chromium, GNOME Online Accounts, git-credential-libsecret.
