@@ -45,6 +45,9 @@ guessing. Every run is appended to `~/.local/state/mujo/install.log`.
    - `~/.config/hypr/host.lua` and `~/.config/zsh/local.zsh` are written once.
    - `mujo theme build` generates the theme files.
    - GSettings: dark colour scheme and adw-gtk3 (when a session bus exists).
+   - Wallpapers: when the wallpaper directory (`~/Pictures/Wallpapers`)
+     holds no image, mujo's five are copied there and one is put on the
+     desktop. A directory with pictures in it is left alone.
    - File types: pictures open in imv, videos and music in mpv, PDFs in
      zathura. Only types
      you have not chosen a program for in `mimeapps.list` are set, and
@@ -105,6 +108,9 @@ unfolded become the single link they were, and the previous login screen and
 locale come back. What mujo itself generated or wrote (theme files,
 `host.lua`, `local.zsh`, `~/.config/mujo`) is moved to
 `~/.local/state/mujo/uninstalled/<time>/`, not deleted.
+
+The wallpapers a first install copied to `~/Pictures/Wallpapers` stay
+there: they are your pictures from then on.
 
 It does not remove packages, does not reinstall packages you let the
 installer remove (it lists them), and leaves the login shell, the checkout,

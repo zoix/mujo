@@ -94,7 +94,8 @@ snapshot() {
 @test "uninstall puts the home directory back as it was" {
   old_dotfiles
   home_state() {
-    (cd "$HOME" && find . \( -path ./.local/state -o -path ./.cache \) -prune -o -printf '%p %y %l\n' | sort)
+    # ~/Pictures: the wallpapers a first install copies there stay, like any picture
+    (cd "$HOME" && find . \( -path ./.local/state -o -path ./.cache -o -path ./Pictures \) -prune -o -printf '%p %y %l\n' | sort)
   }
   before=$(home_state)
   install
@@ -159,6 +160,18 @@ snapshot() {
   grep -q 'output = "", mode = "preferred"' "$HOME/.config/hypr/host.lua"
   run grep -q 'Lid Switch' "$HOME/.config/hypr/host.lua"
   [ "$status" -ne 0 ]
+}
+
+@test "a fresh home gets mujo's wallpapers; a folder with pictures is left alone" {
+  run install
+  [ "$status" -eq 0 ]
+  [ "$(ls "$HOME/Pictures/Wallpapers" | wc -l)" -eq 5 ]
+  [ "$(jq -r .wallpaper "$HOME/.config/mujo/config.json")" = "$HOME/Pictures/Wallpapers/mujo-night.png" ]
+  rm "$HOME"/Pictures/Wallpapers/mujo-d*.png
+  run install
+  [ "$status" -eq 0 ]
+  [[ $output == *"has 3 wallpaper(s)"* ]]
+  [ "$(ls "$HOME/Pictures/Wallpapers" | wc -l)" -eq 3 ]
 }
 
 @test "a symlinked directory that stow does not own stops the install" {

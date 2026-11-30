@@ -129,7 +129,7 @@ mujo theme motion gentle      # slower, fades instead of slides
 mujo theme reduce-motion on   # no animation at all
 ```
 
-Put your wallpapers in `~/Pictures/Wallpapers`. How tokens and templates work:
+Put your wallpapers in `~/Pictures/Wallpapers`; a first install puts five of mujo's own there. How tokens and templates work:
 [docs/tokens.md](docs/tokens.md).
 
 ## How it fits together

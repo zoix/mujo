@@ -651,6 +651,13 @@ do_mime_defaults() {
   record "$(jq -cn --arg a "$app" '{mime_defaults: {app: $a, types: $ARGS.positional}}' --args "$@")"
 }
 
+do_wallpapers() {
+  mkdir -p -- "$1"
+  cp -- "$REPO"/wallpapers/*.png "$1"/
+  "$REPO/bin/mujo" wall set "$1/mujo-night.png" >/dev/null 2>&1 \
+    || info "the wallpaper could not be set; choose one with SUPER + Shift + W"
+}
+
 do_retire() {
   local owner
   backup_path "$OLD_CONF"
@@ -787,6 +794,20 @@ user_steps() {
       ok "file types for ${app%.desktop} are set"
     fi
   done
+
+  # A first install has no pictures yet: the five that come with mujo go
+  # into the wallpaper directory, and one of them onto the desktop. A
+  # directory that already holds an image is left alone.
+  local walls have_wall
+  walls=$("$REPO/bin/mujo" wall status --json 2>/dev/null | jq -r '.data.directory // empty')
+  have_wall=$("$REPO/bin/mujo" wall status --json 2>/dev/null | jq -r '.data.available // 0')
+  if [[ -z $walls ]]; then
+    info "wallpapers skipped (the wallpaper directory is not known yet)"
+  elif (( have_wall > 0 )); then
+    ok "$(tilde "$walls") has $have_wall wallpaper(s)"
+  else
+    act "copy mujo's wallpapers to $(tilde "$walls") and use mujo-night.png" do_wallpapers "$walls"
+  fi
 }
 
 # ---------------------------------------------------------------- system steps
