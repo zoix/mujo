@@ -168,6 +168,7 @@ SUPER + = and SUPER + - are bound to `bigger` and `smaller`.
 | `disconnect` | yes | Undo reconnects |
 | `forget SSID` | yes | Needs `--yes`; not reversible |
 | `wifi [on\|off\|toggle]` | yes | The radio. Without a word: `{wifi_enabled}` |
+| `login [--print\|--force]` | - | Open the login page of a network that asks for one: `{connectivity, ssid, url, opened}` |
 | `tui` | - | fzf picker |
 
 Status `data`:
@@ -178,6 +179,14 @@ Status `data`:
  "connectivity": "full",
  "connections": [{"device": "wlan0", "type": "wifi", "state": "connected", "connection": "Home"}]}
 ```
+
+`connectivity` is NetworkManager's word: `full`, `portal` (the network
+wants a login first), `limited`, `none` or `unknown`. When it turns to
+`portal` the interface runs `mujo net login`, which opens the login page in
+the browser. It also runs on `limited`, because a network that blocks
+NetworkManager's own check looks like that; the command then looks for the
+page itself and stays quiet when there is none. The Wi-Fi icon on the bar is amber until the login is done, and
+a click on it opens the page again.
 
 From the interface the result of `connect` is shown as a notification.
 Passwords are never written to the journal. On a terminal `connect` lets

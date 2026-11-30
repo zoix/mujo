@@ -66,6 +66,8 @@ Item {
 
     readonly property var lines: {
         if (kind === "net") {
+            if (Net.portal)
+                return [Net.ssid !== "" ? Net.ssid : "Wired connection", "Login needed", "Click: open the login page"];
             if (Net.ssid !== "")
                 return [Net.ssid, "Signal " + Net.signal + "%", "Click: choose a network"];
             if (Net.wired)

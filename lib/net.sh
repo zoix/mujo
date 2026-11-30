@@ -1,7 +1,18 @@
 # shellcheck shell=bash
 # mujo net: Wi-Fi through NetworkManager (nmcli), with its own fzf TUI.
 
-mujo_register net "Wi-Fi status, scan, connect, forget (TUI: net tui)"
+mujo_register net "Wi-Fi status, scan, connect, forget, login page (TUI: net tui)"
+
+# Plain http addresses with a known answer, "address|text the answer holds".
+# A network that wants a login answers them with its own page or a redirect
+# to it. The first is the one NetworkManager itself asks (Arch:
+# /usr/lib/NetworkManager/conf.d/20-connectivity.conf); the second is for
+# networks that do not let the first through at all, which NetworkManager
+# then reports as "limited" and not as a login page.
+NET_PROBES=(
+  "http://ping.archlinux.org/nm-check.txt|NetworkManager is online"
+  "http://detectportal.firefox.com/success.txt|success"
+)
 
 help_net() {
   cat <<EOF
@@ -11,6 +22,7 @@ Usage: $MUJO_NAME net [status]
        $MUJO_NAME net disconnect
        $MUJO_NAME net forget SSID --yes
        $MUJO_NAME net wifi [on | off | toggle]
+       $MUJO_NAME net login [--print | --force]
        $MUJO_NAME net tui [--window]
 
 status      Wi-Fi radio, the current network and every active connection.
@@ -25,6 +37,11 @@ connect     Join a network. A saved network needs no password. For a new one
 disconnect  Leave the current Wi-Fi network.
 forget      Delete a saved network and its password. Cannot be undone.
 wifi        Show or switch the Wi-Fi radio.
+login       Open the login page of a network that asks for one before it
+            lets you through (airports, hotels, cafes). The interface does
+            this by itself when such a network is joined. --print only
+            shows the address; --force opens the browser even when no
+            login page was found.
 tui         Pick a network with fzf: Enter connects, Ctrl-D disconnects,
             Ctrl-X forgets, Ctrl-R rescans, Ctrl-W switches the radio.
 
@@ -111,6 +128,7 @@ cmd_net() {
     disconnect) net_cmd_disconnect "$@" ;;
     forget) net_cmd_forget "$@" ;;
     wifi) net_cmd_wifi "$@" ;;
+    login) net_cmd_login "$@" ;;
     tui) net_cmd_tui "$@" ;;
     *) usage_error "unknown subcommand '$sub'" ;;
   esac
@@ -126,7 +144,7 @@ net_cmd_status() {
     (if .wifi == null then "Wi-Fi         no Wi-Fi device"
      elif .wifi.ssid == null then "Wi-Fi         not connected (\(.wifi.device))"
      else "Wi-Fi         \(.wifi.ssid)  \(.wifi.signal // "?")%  \(.wifi.ip4 // "no address")  (\(.wifi.device))" end),
-    "Internet      \(.connectivity)",
+    "Internet      \(if .connectivity == "portal" then "login needed (mujo net login)" else .connectivity end)",
     (.connections[] | select(.type != "wifi") | "Also active   \(.connection) (\(.type), \(.device))")' <<<"$state" | say_stream
   printf '%s' "$state" | emit
 }
@@ -255,6 +273,76 @@ net_cmd_wifi() {
   change_begin "net wifi: $word_cur -> $word_new" "$before" "$after" || return 0
   nmcli radio wifi "$word_new" >/dev/null 2>&1 || die "$EXIT_FAIL" "could not switch the Wi-Fi radio"
   change_end "net wifi: $word_cur -> $word_new" "$before" "$after" "$(json_array net wifi "$word_cur")"
+}
+
+# net_connectivity: full, portal, limited, none or unknown, checked now.
+net_connectivity() {
+  local c
+  c=$(nmcli networking connectivity check 2>/dev/null) || c=""
+  [[ -n $c ]] || c=$(nmcli -t -f CONNECTIVITY general 2>/dev/null)
+  printf '%s\n' "${c:-unknown}"
+}
+
+# net_login_url: the address of the login page, or nothing when the probes
+# got their own answers (no login page) or no answer at all. Most login pages
+# answer with a redirect; one that rewrites the page instead is reached by
+# opening the probe address itself.
+net_login_url() {
+  command -v curl >/dev/null 2>&1 || return 0
+  local probe url want out body
+  body=$(mktemp) || return 0
+  for probe in "${NET_PROBES[@]}"; do
+    url=${probe%%|*} want=${probe#*|}
+    out=$(curl -s -o "$body" --max-time 6 -w '%{http_code} %{redirect_url}' "$url" 2>/dev/null) || continue
+    case $out in
+      3??\ http://* | 3??\ https://*) printf '%s\n' "${out#* }"; break ;;
+      200\ *)
+        grep -qF -- "$want" "$body" 2>/dev/null && break
+        printf '%s\n' "$url"
+        break
+        ;;
+    esac
+  done
+  rm -f -- "$body"
+}
+
+net_cmd_login() {
+  local print=0 force=0
+  while (( $# )); do
+    case $1 in
+      --print) print=1; shift ;;
+      --force) force=1; shift ;;
+      *) usage_error "unexpected argument '$1'" ;;
+    esac
+  done
+  net_need
+  local conn url="" opened=false ssid
+  conn=$(net_connectivity)
+  ssid=$(net_current_ssid)
+  # "limited" is what NetworkManager says when its own check got no answer;
+  # behind a login page that happens too, so the network is asked again.
+  if [[ $conn == portal || $conn == limited ]] || (( force )); then
+    url=$(net_login_url)
+    if [[ -z $url ]] && { [[ $conn == portal ]] || (( force )); }; then url=${NET_PROBES[0]%%|*}; fi
+  fi
+  if [[ -z $url ]]; then
+    case $conn in
+      full) say "No login page: the internet is reachable." ;;
+      none) say "No login page: not connected to a network." ;;
+      *) say "No login page found (internet: $conn). To open the browser anyway: $MUJO_NAME net login --force" ;;
+    esac
+  elif (( print || OPT_DRY_RUN )) || ! ui_session; then
+    say "$url"
+  else
+    need xdg-open
+    tui_detach xdg-open "$url"
+    opened=true
+    ui_notify "Wi-Fi" "${ssid:-This network} asks for a login. The page is opening in the browser."
+    say "Opened the login page: $url"
+  fi
+  jq -n --arg c "$conn" --arg u "$url" --arg s "$ssid" --argjson o "$opened" \
+    '{connectivity: $c, ssid: (if $s == "" then null else $s end),
+      url: (if $u == "" then null else $u end), opened: $o}' | emit
 }
 
 # Signal strength as four bars.

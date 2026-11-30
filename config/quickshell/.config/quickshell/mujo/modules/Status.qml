@@ -127,14 +127,14 @@ Rectangle {
             id: netButton
             anchors.horizontalCenter: parent.horizontalCenter
             onHoveredChanged: root.hover(netButton, "net")
-            onClicked: Ui.toggleLauncher("wifi")
+            onClicked: Net.portal ? Mujo.run(["net", "login", "--force"]) : Ui.toggleLauncher("wifi")
             onRightClicked: Mujo.run(["net", "wifi", "toggle"])
 
             Glyph {
                 anchors.centerIn: parent
                 font.pixelSize: Tokens.fontLg
                 text: Net.wired && Net.ssid === "" ? "" : ""
-                color: Net.ssid !== "" || Net.wired ? Tokens.textPrimary : Tokens.borderSubtle
+                color: Net.portal ? Tokens.stateWarning : Net.ssid !== "" || Net.wired ? Tokens.textPrimary : Tokens.textMuted
                 opacity: Net.ssid === "" || Net.signal >= 50 ? 1 : 0.6
             }
         }
@@ -152,7 +152,7 @@ Rectangle {
                 anchors.centerIn: parent
                 font.pixelSize: Tokens.fontLg
                 text: ""
-                color: Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.enabled ? Tokens.textPrimary : Tokens.borderSubtle
+                color: Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.enabled ? Tokens.textPrimary : Tokens.textMuted
             }
         }
 

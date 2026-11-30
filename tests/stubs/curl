@@ -6,6 +6,19 @@ echo "$*" >>"${STUB_STATE:?}/curl.log"
 case "$*" in
   *ipinfo.io/timezone*)
     if [[ -e $STUB_STATE/zone-here ]]; then cat "$STUB_STATE/zone-here"; else echo "Europe/Lisbon"; fi ;;
+  *nm-check.txt*|*detectportal*)
+    # A login page: a redirect, a rewritten page ($STUB_STATE/portal-rewrites),
+    # or no answer to the first probe ($STUB_STATE/portal-blocks). Without
+    # $STUB_STATE/connectivity there is none and the probe gets its own answer.
+    out=/dev/null; prev=""
+    for a in "$@"; do [[ $prev == -o ]] && out=$a; prev=$a; done
+    if [[ ! -e $STUB_STATE/connectivity ]]; then
+      echo "NetworkManager is online success" >"$out"; printf '200 '
+    elif [[ -e $STUB_STATE/portal-blocks && "$*" == *nm-check.txt* ]]; then exit 28
+    elif [[ -e $STUB_STATE/portal-rewrites ]]; then echo "<html>log in</html>" >"$out"; printf '200 '
+    elif [[ -e $STUB_STATE/portal-none ]]; then exit 28
+    else printf '302 http://portal.example/login?id=7'
+    fi ;;
   *ipwho.is*) echo '{"success":true,"timezone":{"id":"Europe/Paris"}}' ;;
   *geocoding*name=Nowhere*) echo '{}' ;;
   *geocoding*)

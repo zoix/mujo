@@ -465,6 +465,51 @@ journal_count() {
   [ "$(data .wifi_enabled)" = true ]
 }
 
+@test "net login finds the login page of a network that asks for one" {
+  run mujo net login --json
+  [ "$status" -eq 0 ]
+  [ "$(data .connectivity)" = full ]
+  [ "$(data .url)" = null ]
+  echo portal >"$STUB_STATE/connectivity"
+  run mujo net
+  [[ $output == *"login needed"* ]]
+  # outside a graphical session the address is shown, nothing is opened
+  run mujo net login --json
+  [ "$(data .url)" = "http://portal.example/login?id=7" ]
+  [ "$(data .opened)" = false ]
+  [ "$(data .ssid)" = HomeNet ]
+  # a network that rewrites the page instead of redirecting
+  touch "$STUB_STATE/portal-rewrites"
+  run mujo net login --print
+  [ "$output" = "http://ping.archlinux.org/nm-check.txt" ]
+  # a network that lets NetworkManager's own check through nowhere is
+  # "limited" to it; the second probe still finds the page
+  rm "$STUB_STATE/portal-rewrites"
+  touch "$STUB_STATE/portal-blocks"
+  echo limited >"$STUB_STATE/connectivity"
+  run mujo net login --json
+  [ "$(data .url)" = "http://portal.example/login?id=7" ]
+  # limited with no answer at all is not a login page
+  touch "$STUB_STATE/portal-none"
+  run mujo net login --json
+  [ "$(data .url)" = null ]
+  run mujo net login --force --print
+  [ "$output" = "http://ping.archlinux.org/nm-check.txt" ]
+}
+
+@test "net login opens the page in the browser inside the desktop" {
+  echo portal >"$STUB_STATE/connectivity"
+  # no session bus here, so the browser is started directly, not in a scope
+  export WAYLAND_DISPLAY=wayland-test XDG_RUNTIME_DIR=$BATS_TEST_TMPDIR/run
+  mkdir -p "$XDG_RUNTIME_DIR"
+  run mujo net login --json
+  [ "$status" -eq 0 ]
+  [ "$(data .opened)" = true ]
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -s $STUB_STATE/xdg-open.log ]] && break; sleep 0.2; done
+  [ "$(cat "$STUB_STATE/xdg-open.log")" = "http://portal.example/login?id=7" ]
+  grep -q "asks for a login" "$STUB_STATE/notify-send.log"
+}
+
 # ---- bluetooth ---------------------------------------------------------------
 
 @test "bt status, power off and undo" {

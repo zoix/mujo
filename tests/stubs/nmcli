@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Test double for nmcli: radio state in $STUB_STATE/wifi, current SSID in
-# $STUB_STATE/ssid, saved networks in $STUB_STATE/saved (one per line).
+# $STUB_STATE/ssid, saved networks in $STUB_STATE/saved (one per line), connectivity in
+# $STUB_STATE/connectivity (full when the file is missing).
 d=${STUB_STATE:?}
 [[ -f $d/wifi ]] || echo enabled >"$d/wifi"
 [[ -f $d/ssid ]] || echo HomeNet >"$d/ssid"
@@ -9,7 +10,8 @@ all="$*"
 ssid=$(<"$d/ssid")
 case $all in
   *"RUNNING general"*) echo running ;;
-  *"CONNECTIVITY general"*) echo full ;;
+  *"CONNECTIVITY general"*|*"networking connectivity check"*)
+    if [[ -f $d/connectivity ]]; then cat "$d/connectivity"; else echo full; fi ;;
   *"WIFI radio"*) cat "$d/wifi" ;;
   *"radio wifi on"*) echo enabled >"$d/wifi" ;;
   *"radio wifi off"*) echo disabled >"$d/wifi" ;;

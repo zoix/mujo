@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Test double for xdg-open: nothing is opened on the real desktop. What was
+# asked for is written down so that a test can check it.
+printf '%s\n' "$*" >>"${STUB_STATE:?}/xdg-open.log"
