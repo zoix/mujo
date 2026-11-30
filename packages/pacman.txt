@@ -54,6 +54,9 @@ bluez-utils                 # bluetoothctl for `mujo bt`
 pipewire                    # audio
 pipewire-pulse              # PulseAudio clients on PipeWire
 wireplumber                 # PipeWire session manager, provides wpctl
+upower                      # battery state for the bar; started on demand
+power-profiles-daemon       # power profiles for `mujo power profile`; started on demand
+xorg-xrdb                   # tells XWayland apps the screen's density (compat.lua)
 brightnessctl               # backlight for `mujo display`
 playerctl                   # media keys
 wl-clipboard                # wl-copy and wl-paste
