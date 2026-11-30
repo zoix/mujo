@@ -32,8 +32,10 @@ awake     Keep the screen from locking and switching off by itself, by
 limit     Stop charging at PERCENT (50 to 100) to spare the battery; off
           means charge to 100. Uses the kernel's charge threshold if the
           battery has one, otherwise framework_tool (package
-          framework-system). Needs sudo, so run it in a terminal. The
-          laptop's firmware remembers the limit. Journaled; can be undone.
+          framework-system). Needs sudo, so run it in a terminal. A
+          Framework's firmware forgets the limit now and then, so a system
+          service sets it again at every start and when the charger is
+          plugged in. Journaled; can be undone.
 auto      Follow the charger: power-saver on battery, balanced when plugged
           in. The interface makes the switch when the charger is plugged in
           or pulled ('$MUJO_NAME power sync' does it by hand). Journaled;
@@ -165,6 +167,15 @@ power_limit_get() {
   fi
 }
 
+# Where the limit is kept for mujo-charge-limit.service, which gives it to
+# the firmware again at every start: the firmware does not keep it.
+power_limit_keep() {
+  local file=${MUJO_SYSROOT:-}/etc/$MUJO_NAME/charge-limit
+  if ! "$@" mkdir -p -- "${file%/*}" || ! printf 'LIMIT=%s\n' "$POWER_LIMIT_NEW" | "$@" tee -- "$file" >/dev/null; then
+    warn "could not write $file: the limit will not be set again after a restart"
+  fi
+}
+
 power_cmd_limit() {
   (( $# <= 1 )) || usage_error "too many arguments"
   local cur new f="" how
@@ -194,6 +205,7 @@ power_cmd_limit() {
     [[ -t 0 ]] || again=(sudo -n)
     say "Running: sudo framework_tool --charge-limit $new"
     "${again[@]}" framework_tool --charge-limit "$new" >/dev/null || die "$EXIT_FAIL" "framework_tool could not set the charge limit (sudo needs a terminal)"
+    POWER_LIMIT_NEW=$new power_limit_keep "${again[@]}"
     say "Charge limit set again: $new%"
     jq -n --argjson l "$new" '{journal_id: null, changed: false, before: {limit: $l}, after: {limit: $l}}' | emit
     return 0
@@ -212,6 +224,7 @@ power_cmd_limit() {
   else
     say "Running: sudo framework_tool --charge-limit $new"
     "${sudo[@]}" framework_tool --charge-limit "$new" >/dev/null || die "$EXIT_FAIL" "framework_tool could not set the charge limit (sudo needs a terminal)"
+    POWER_LIMIT_NEW=$new power_limit_keep "${sudo[@]}"
   fi
   mujo_lock
   config_set charge_limit "$new"

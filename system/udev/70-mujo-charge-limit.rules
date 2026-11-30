@@ -1,0 +1,4 @@
+# Installed by mujo as /etc/udev/rules.d/70-mujo-charge-limit.rules.
+# Charger plugged in: set the charge limit again before the battery fills
+# (see mujo-charge-limit.service).
+ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains", ATTR{online}=="1", RUN+="/usr/bin/systemctl --no-block start mujo-charge-limit.service"

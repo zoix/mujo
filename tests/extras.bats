@@ -17,6 +17,8 @@ mujo() { "$MUJO" "$@"; }
   [ "$(data .method)" = framework_tool ]
   mujo power limit 80
   [ "$(<"$STUB_STATE/charge-limit")" = 80 ]
+  # kept for the service that sets it again after a restart
+  [ "$(<"$MUJO_SYSROOT/etc/mujo/charge-limit")" = LIMIT=80 ]
   run mujo power limit --json
   [ "$(data .limit)" = 80 ]
   # The firmware lost the limit: asking for the same one sets it again.

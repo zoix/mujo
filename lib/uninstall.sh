@@ -225,6 +225,10 @@ un_system() {
     any=1
     un_act "disable $MUJO_NAME-vtrgb.service (the console palette)" sudo systemctl disable "$MUJO_NAME-vtrgb.service"
   fi
+  if systemctl is-enabled -q "$MUJO_NAME-charge-limit.service" 2>/dev/null; then
+    any=1
+    un_act "disable $MUJO_NAME-charge-limit.service (the charge limit itself stays as the firmware has it)" sudo systemctl disable "$MUJO_NAME-charge-limit.service"
+  fi
   for manifest in "${manifests[@]}"; do
     dir=$(dirname -- "$manifest")
     while IFS= read -r entry; do

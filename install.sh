@@ -215,7 +215,13 @@ render_host_lua() {
         sw=${sw%"${sw##*[![:space:]]}"}
         local what='opened'
         [[ $state == on ]] && what='closed'
-        lids+=("hl.bind($(lua_q "switch:$state:$sw"), function() hl.dispatch(hl.dsp.dpms({ monitor = $(lua_q "$mon"), action = \"$act\" })) end, { locked = true, description = $(lua_q "Lid $what: turn $mon $act") })")
+        if [[ $act == off ]]; then
+          # Only beside another screen: alone, closing the lid sleeps, and a
+          # panel switched off just before sleep has stayed black on waking.
+          lids+=("hl.bind($(lua_q "switch:$state:$sw"), function() hl.exec_cmd([[sh -c '[ \"\$(hyprctl monitors -j | jq length)\" -gt 1 ] && hyprctl dispatch \"hl.dsp.dpms({ monitor = \\\"$mon\\\", action = \\\"off\\\" })\"']]) end, { locked = true, description = $(lua_q "Lid $what: turn $mon off when another screen is on") })")
+        else
+          lids+=("hl.bind($(lua_q "switch:$state:$sw"), function() hl.dispatch(hl.dsp.dpms({ monitor = $(lua_q "$mon"), action = \"$act\" })) end, { locked = true, description = $(lua_q "Lid $what: turn $mon $act") })")
+        fi
       elif [[ $line =~ moveworkspacetomonitor[[:space:]]+([0-9]+)[[:space:]]+([A-Za-z0-9_-]+) ]]; then
         wsrules+=("hl.workspace_rule({ workspace = $(lua_q "${BASH_REMATCH[1]}"), monitor = $(lua_q "${BASH_REMATCH[2]}") })")
       fi
@@ -361,6 +367,9 @@ questions() {
   [[ -n $ANS_OPTIONS ]] || ANS_OPTIONS=$(old_conf_value kb_options)
 
   def=$(cfg_get '.install.timezone')
+  # `mujo time auto` moves the zone with the connection: the saved answer is
+  # then where the laptop was when it was first set up, not where it is.
+  [[ $(cfg_get '.time_auto') == true ]] && def=
   [[ -n $def ]] || def=$(timedatectl show -p Timezone --value 2>/dev/null || true)
   def=$(canonical_tz "${def:-UTC}")
   while :; do
@@ -795,6 +804,12 @@ stop_keepalive() {
   [[ -n $SUDO_KEEPALIVE ]] && kill "$SUDO_KEEPALIVE" 2>/dev/null || true
 }
 
+# True on a Framework laptop. Its parts of the install (the charge limit
+# through framework_tool) are left out everywhere else.
+is_framework() {
+  [[ $(cat "$SYSROOT/sys/class/dmi/id/sys_vendor" 2>/dev/null) == Framework ]]
+}
+
 editor_package() {
   case $1 in
     nvim) echo neovim ;;
@@ -819,6 +834,8 @@ system_packages() {
   ep=$(editor_package "$ANS_EDITOR")
   [[ -n $ep ]] && want+=("$ep")
   [[ $ANS_BROWSER != none && -n $ANS_BROWSER ]] && want+=("$ANS_BROWSER")
+  # framework_tool: the charge limit on a Framework laptop.
+  is_framework && want+=(framework-system)
   local p
   for p in "${want[@]}"; do
     pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p")
@@ -904,12 +921,16 @@ system_files() {
   install_etc "$REPO/system/vtrgb/mujo-vtrgb.service" /etc/systemd/system/mujo-vtrgb.service
   # Lets `mujo time auto` change the time zone without a password prompt.
   install_etc "$REPO/system/polkit/49-mujo-timezone.rules" /etc/polkit-1/rules.d/49-mujo-timezone.rules
+  # Sets the charge limit again at every start: a Framework's firmware
+  # forgets it. Other laptops keep it themselves.
+  is_framework && install_etc "$REPO/system/power/mujo-charge-limit.service" /etc/systemd/system/mujo-charge-limit.service
   if (( CHANGES > before )); then
     act "systemctl daemon-reload" sudo systemctl daemon-reload
   fi
   # Lets `mujo voyager flash` write to the keyboard without a password.
   before=$CHANGES
   install_etc "$REPO/system/udev/70-mujo-voyager.rules" /etc/udev/rules.d/70-mujo-voyager.rules
+  is_framework && install_etc "$REPO/system/udev/70-mujo-charge-limit.rules" /etc/udev/rules.d/70-mujo-charge-limit.rules
   if (( CHANGES > before )); then
     act "udevadm control --reload" sudo udevadm control --reload
   fi
@@ -931,6 +952,13 @@ system_services() {
     ok "mujo-vtrgb.service is enabled"
   else
     act "enable mujo-vtrgb.service and load the console palette now" sudo systemctl enable --now mujo-vtrgb.service
+  fi
+  if ! is_framework; then
+    :
+  elif systemctl is-enabled -q mujo-charge-limit.service 2>/dev/null; then
+    ok "mujo-charge-limit.service is enabled"
+  else
+    act "enable mujo-charge-limit.service (keeps the battery charge limit across restarts)" sudo systemctl enable --now mujo-charge-limit.service
   fi
 
   if systemctl is-enabled -q greetd.service 2>/dev/null; then

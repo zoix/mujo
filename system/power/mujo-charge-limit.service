@@ -1,0 +1,20 @@
+# Installed by mujo as /etc/systemd/system/mujo-charge-limit.service.
+# A Framework laptop's firmware forgets the charge limit (seen after a
+# restart with a drained battery), and the kernel's own driver refuses to
+# load on it. So the limit `mujo power limit` chose, kept in
+# /etc/mujo/charge-limit, is given to the firmware again at every start, on
+# the way back from hibernation, and when the charger is plugged in (the
+# udev rule next to this file).
+[Unit]
+Description=mujo: give the battery charge limit to the firmware again
+ConditionPathExists=/etc/mujo/charge-limit
+ConditionPathExists=/usr/bin/framework_tool
+After=hibernate.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/mujo/charge-limit
+ExecStart=/usr/bin/framework_tool --charge-limit ${LIMIT}
+
+[Install]
+WantedBy=multi-user.target hibernate.target suspend-then-hibernate.target

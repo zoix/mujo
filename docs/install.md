@@ -5,6 +5,7 @@ install and on a machine that already has its own dotfiles. Running it again
 with the same answers changes nothing.
 
 ```sh
+sudo pacman -S --needed git jq stow    # a fresh Arch install has none of the three
 git clone https://github.com/zoix/mujo ~/.local/share/mujo     # or run it from any checkout
 cd ~/.local/share/mujo
 ./install.sh --dry-run    # the full plan, nothing changes
@@ -59,6 +60,13 @@ guessing. Every run is appended to `~/.local/state/mujo/install.log`.
 8. **Locale, time zone, login shell.** Time zones are compared by content, so
    `Canada/Mountain` and `America/Edmonton` count as the same.
 9. **Removals** you agreed to (`pacman -Rns`). mujo cannot undo these.
+
+**Framework laptops.** The installer reads the maker's name from the
+firmware. On a Framework it also installs `framework-system` and a service
+that gives the battery charge limit to the firmware again at every start
+(that firmware forgets it). Every other machine gets neither: there
+`mujo power limit` uses the kernel's own charge threshold, which the laptop
+keeps by itself, and a machine without a battery shows no battery at all.
 
 **Fingerprint.** On a machine with a fingerprint reader the installer asks
 whether `sudo` should accept a fingerprint (default: no). If you agree it
