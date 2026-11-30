@@ -850,7 +850,9 @@ theme_cmd_check() {
     fi
     if [[ ${C_SCOPE[$id]} == system ]]; then
       inst=$(theme_installed_path "$id")
-      if ! cmp -s -- "$inst" "$PLAN_DIR/$id" 2>/dev/null; then
+      # What the installer adds below its marker line (the automatic
+      # login in greetd's file) is not the theme's.
+      if ! sed -e '/^# ---- added by the mujo installer ----$/,$d' -- "$inst" 2>/dev/null | cmp -s -- - "$PLAN_DIR/$id" 2>/dev/null; then
         notes=$(jq -c --arg id "$id" --arg path "$inst" \
           '. + [{consumer: $id, path: $path, message: "system file not installed or out of date (the installer installs it)"}]' <<<"$notes")
       fi

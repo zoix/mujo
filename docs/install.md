@@ -69,6 +69,13 @@ guessing. Every run is appended to `~/.local/state/mujo/install.log`.
    `Canada/Mountain` and `America/Edmonton` count as the same.
 9. **Removals** you agreed to (`pacman -Rns`). mujo cannot undo these.
 
+**Automatic login.** The installer asks whether your user should be logged
+in when the machine starts (default: no). It is meant for a machine that has
+to reach its desktop unattended, such as a remote desktop host: whoever
+switches it on is then in without a password. greetd starts that session
+once per boot; after a logout the login screen is back. Run the installer
+again and answer no to take it out.
+
 **Framework laptops.** The installer reads the maker's name from the
 firmware. On a Framework it also installs `framework-system` and a service
 that gives the battery charge limit to the firmware again at every start
