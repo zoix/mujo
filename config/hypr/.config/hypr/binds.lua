@@ -39,7 +39,9 @@ local function bind(keys, action, description, opts)
 end
 
 -- Apps
-bind(mod .. " + Return", run(terminal), "Open a terminal")
+-- Through mujo, so that ~/.config/mujo/terminal (if you wrote one) decides
+-- what opens; a plain terminal if mujo itself could not open one.
+bind(mod .. " + Return", run(mujo .. "term open || " .. terminal), "Open a terminal")
 bind(mod .. " + E", run(terminal .. " --class=mujo.files -e yazi"), "Open the file manager (yazi)")
 bind(mod .. " + space", run(mujo .. "launch --window"), "Open the launcher")
 bind(mod .. " + X", run(mujo .. "menu --window"), "Open the system menu")

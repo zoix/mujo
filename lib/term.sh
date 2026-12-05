@@ -1,19 +1,56 @@
 # shellcheck shell=bash
-# mujo term: a drop-down terminal that one key shows and hides.
+# mujo term: a drop-down terminal that one key shows and hides, and the
+# ordinary terminal that SUPER + Return opens.
 
-mujo_register term "Show or hide the drop-down terminal"
+mujo_register term "Show or hide the drop-down terminal; open a terminal"
 
 help_term() {
   cat <<EOF
 Usage: $MUJO_NAME term
+       $MUJO_NAME term open
 
-Shows the drop-down terminal over whatever is on screen, or hides it again.
-It is one Ghostty window that keeps running while hidden, so what was in it
-is still there the next time. The first call starts it. Needs Hyprland.
+Without a subcommand, shows the drop-down terminal over whatever is on
+screen, or hides it again. It is one Ghostty window that keeps running while
+hidden, so what was in it is still there the next time. The first call
+starts it. Needs Hyprland.
+
+open        Open an ordinary terminal (what SUPER + Return does). If there is
+            an executable file at
+            $MUJO_CONFIG_DIR/terminal
+            it is run instead and decides what opens: for example a script
+            that starts Ghostty inside a tmux session with your usual
+            windows. Nothing else uses that file: not the drop-down
+            terminal, and not the windows of other $MUJO_NAME commands.
 EOF
 }
 
+# term_open: an ordinary terminal, or whatever the user's own file opens.
+term_open() {
+  (( $# == 0 )) || usage_error "unexpected argument '$1'"
+  local hook=$MUJO_CONFIG_DIR/terminal custom=false
+  [[ -f $hook && -x $hook ]] && custom=true
+  if (( OPT_DRY_RUN )); then
+    if [[ $custom == true ]]; then say "Would run $hook"; else say "Would open a terminal"; fi
+    jq -n --argjson c "$custom" '{opened: false, custom: $c}' | emit
+    return 0
+  fi
+  ui_session || die "$EXIT_ENV" "'$MUJO_NAME term open' needs a graphical session"
+  if [[ $custom == true ]]; then
+    tui_detach "$hook"
+    say "Ran $hook"
+  else
+    tui_term "" ""
+    say "Opened a terminal"
+  fi
+  jq -n --argjson c "$custom" '{opened: true, custom: $c}' | emit
+}
+
 cmd_term() {
+  if [[ ${1:-} == open ]]; then
+    shift
+    term_open "$@"
+    return
+  fi
   (( $# == 0 )) || usage_error "unexpected argument '$1'"
   local class=$MUJO_NAME.drop
   if (( OPT_DRY_RUN )); then

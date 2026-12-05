@@ -8,7 +8,7 @@ screen. `SUPER` is the Windows key.
 
 | Keys | Action |
 | --- | --- |
-| `SUPER + Return` | Terminal (Ghostty) |
+| `SUPER + Return` | Terminal (Ghostty), or your own `~/.config/mujo/terminal` if there is one (`mujo term open`) |
 | `SUPER + E` | File manager (yazi in Ghostty) |
 | `SUPER + Space` | Launcher (`mujo launch`); Tab or `>` switches to mujo's commands, Tab or Backspace back |
 | `SUPER + X` | System menu (`mujo menu`) |

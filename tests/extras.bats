@@ -252,6 +252,25 @@ EOF
   [ "$status" -eq 3 ]
   run mujo term
   [ "$status" -eq 3 ]
+  run mujo term open
+  [ "$status" -eq 3 ]
+}
+
+@test "term open runs the user's own file when there is one" {
+  run mujo term open --dry-run --json
+  [ "$status" -eq 0 ]
+  [ "$(data .custom)" = false ]
+  # a file that cannot be run is not used
+  mkdir -p "$XDG_CONFIG_HOME/mujo"
+  echo '#!/bin/sh' >"$XDG_CONFIG_HOME/mujo/terminal"
+  run mujo term open --dry-run --json
+  [ "$(data .custom)" = false ]
+  chmod +x "$XDG_CONFIG_HOME/mujo/terminal"
+  run mujo term open --dry-run --json
+  [ "$(data .custom)" = true ]
+  [ "$(data .opened)" = false ]
+  run mujo term open extra
+  [ "$status" -eq 2 ]
 }
 
 @test "time auto: the zone follows the connection only while it is on" {

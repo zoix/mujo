@@ -317,6 +317,14 @@ Not journaled.
 `mujo.drop` that a window rule keeps on the special workspace `term`. The
 first call starts it. `data`: `{started, toggled}`. Needs Hyprland.
 
+`term open` opens an ordinary terminal; `SUPER + Return` runs it. If
+`~/.config/mujo/terminal` exists and is executable, that file is run instead
+and decides what opens (for example Ghostty attached to a tmux session with
+your usual windows). The file is yours: mujo never writes it, and nothing
+else uses it, so the drop-down terminal and the windows of other commands
+stay as they are. `data`: `{opened, custom}`. Exit 3 outside a graphical
+session.
+
 ## mujo focus
 
 `focus start [MINUTES]` (default 25, at most 480) writes
