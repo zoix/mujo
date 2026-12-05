@@ -41,6 +41,9 @@ Item {
     property string answer: ""
     // The network a password is being asked for ("" = not asking).
     property string passwordFor: ""
+    // Whether the password being typed is shown as text (the eye, or Ctrl+S).
+    property bool reveal: false
+    onPasswordForChanged: root.reveal = false
     property string query: ""
     readonly property var source: passwordFor !== "" ? [] : mode === "apps" ? apps : mode === "actions" ? actions : mode === "clipboard" ? clips : mode === "keys" ? binds : mode === "wifi" ? nets : mode === "emoji" ? emoji : mode === "calc" ? [] : walls
     readonly property var results: mode === "calc" ? (answer !== "" ? [{
@@ -670,14 +673,14 @@ Item {
 
                 anchors.left: prompt.right
                 anchors.leftMargin: Tokens.spaceMd
-                anchors.right: parent.right
-                anchors.rightMargin: Tokens.spaceLg
+                anchors.right: eye.visible ? eye.left : parent.right
+                anchors.rightMargin: eye.visible ? Tokens.spaceMd : Tokens.spaceLg
                 anchors.verticalCenter: parent.verticalCenter
                 clip: true
                 color: Tokens.textPrimary
                 selectionColor: Tokens.accent
                 selectedTextColor: Tokens.textOnAccent
-                echoMode: root.passwordFor !== "" ? TextInput.Password : TextInput.Normal
+                echoMode: root.passwordFor !== "" && !root.reveal ? TextInput.Password : TextInput.Normal
                 font.family: Tokens.fontFamily
                 font.pixelSize: Tokens.fontMd
 
@@ -696,7 +699,9 @@ Item {
 
                 Keys.onPressed: event => {
                     const ctrl = event.modifiers & Qt.ControlModifier;
-                    if (event.key === Qt.Key_Escape && root.passwordFor !== "") {
+                    if (ctrl && event.key === Qt.Key_S && root.passwordFor !== "") {
+                        root.reveal = !root.reveal;
+                    } else if (event.key === Qt.Key_Escape && root.passwordFor !== "") {
                         root.passwordFor = "";
                         input.text = "";
                     } else if (event.key === Qt.Key_Escape) {
@@ -723,10 +728,31 @@ Item {
                 anchors.left: input.left
                 anchors.verticalCenter: parent.verticalCenter
                 visible: input.text === ""
-                text: root.passwordFor !== "" ? "Password for " + root.passwordFor + ", then Enter" : root.mode === "apps" ? "Search apps; Tab or > for mujo commands" : root.mode === "actions" ? "Search commands; Tab for apps" : root.mode === "clipboard" ? "Search the clipboard; Enter copies" : root.mode === "keys" ? "Search keybindings; Enter runs one" : root.mode === "wifi" ? "Search networks; Enter connects, Shift+Enter new password" : root.mode === "calc" ? "Calculate; Enter copies the result" : root.mode === "emoji" ? "Search emoji; Enter copies" : "Left and right to choose; Escape closes"
+                text: root.passwordFor !== "" ? "Password for " + root.passwordFor + ", then Enter; Ctrl+S shows it" : root.mode === "apps" ? "Search apps; Tab or > for mujo commands" : root.mode === "actions" ? "Search commands; Tab for apps" : root.mode === "clipboard" ? "Search the clipboard; Enter copies" : root.mode === "keys" ? "Search keybindings; Enter runs one" : root.mode === "wifi" ? "Search networks; Enter connects, Shift+Enter new password" : root.mode === "calc" ? "Calculate; Enter copies the result" : root.mode === "emoji" ? "Search emoji; Enter copies" : "Left and right to choose; Escape closes"
                 color: Tokens.textMuted
                 font.family: Tokens.fontFamily
                 font.pixelSize: Tokens.fontMd
+            }
+
+            // The eye: shows or hides the password being typed.
+            Glyph {
+                id: eye
+                anchors.right: parent.right
+                anchors.rightMargin: Tokens.spaceLg
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.passwordFor !== ""
+                text: root.reveal ? "\uf070" : "\uf06e"
+                font.pixelSize: Tokens.fontMd
+                color: eyeArea.containsMouse || root.reveal ? Tokens.accent : Tokens.textMuted
+
+                MouseArea {
+                    id: eyeArea
+                    anchors.fill: parent
+                    anchors.margins: -Tokens.spaceSm
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.reveal = !root.reveal
+                }
             }
         }
     }

@@ -27,6 +27,9 @@ Scope {
     property bool busy: false
     property bool failed: false
     property string password: ""
+    // Whether the password being typed is shown as text (the eye, or Ctrl+S).
+    // It goes back to dots on every attempt and every time the screen locks.
+    property bool reveal: false
 
     readonly property string marker: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/mujo-locked"
 
@@ -36,6 +39,7 @@ Scope {
 
     function lock(): void {
         root.failed = false;
+        root.reveal = false;
         root.fingerHint = "";
         sessionLock.locked = true;
         Quickshell.execDetached(["touch", root.marker]);
@@ -102,6 +106,7 @@ Scope {
         if (root.busy || text === "")
             return;
         root.password = text;
+        root.reveal = false;
         root.failed = false;
         root.busy = true;
         if (!pam.start()) {
@@ -240,14 +245,16 @@ Scope {
                     TextInput {
                         id: input
                         anchors.fill: parent
-                        anchors.leftMargin: Tokens.spaceLg
-                        anchors.rightMargin: Tokens.spaceLg
+                        // The same room on both sides, so the text stays
+                        // centred beside the eye.
+                        anchors.leftMargin: Tokens.spaceLg + eye.width + Tokens.spaceMd
+                        anchors.rightMargin: Tokens.spaceLg + eye.width + Tokens.spaceMd
                         verticalAlignment: TextInput.AlignVCenter
                         horizontalAlignment: TextInput.AlignHCenter
                         focus: true
                         enabled: !root.busy
-                        echoMode: TextInput.Password
-                        font.letterSpacing: Tokens.spaceSm
+                        echoMode: root.reveal ? TextInput.Normal : TextInput.Password
+                        font.letterSpacing: root.reveal ? 0 : Tokens.spaceSm
                         inputMethodHints: Qt.ImhSensitiveData
                         clip: true
                         color: Tokens.textPrimary
@@ -258,7 +265,33 @@ Scope {
                             input.text = "";
                         }
                         onTextEdited: root.failed = false
+                        Keys.onPressed: event => {
+                            if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_S) {
+                                root.reveal = !root.reveal;
+                                event.accepted = true;
+                            }
+                        }
                         Component.onCompleted: input.forceActiveFocus()
+                    }
+
+                    // The eye: shows or hides the password being typed.
+                    Glyph {
+                        id: eye
+                        anchors.right: parent.right
+                        anchors.rightMargin: Tokens.spaceLg
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.reveal ? "\uf070" : "\uf06e"
+                        font.pixelSize: Tokens.fontMd
+                        color: eyeArea.containsMouse || root.reveal ? Tokens.accent : Tokens.textMuted
+
+                        MouseArea {
+                            id: eyeArea
+                            anchors.fill: parent
+                            anchors.margins: -Tokens.spaceSm
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.reveal = !root.reveal
+                        }
                     }
                 }
 

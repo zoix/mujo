@@ -89,7 +89,7 @@ Each command module calls `mujo_register NAME SUMMARY` and defines
 | `services/Notifs.qml` | The notification server |
 | `modules/Frame.qml` | One top-layer window per screen draws the frame, the bar and the panels; only the bar and open panels take input. Four one-pixel windows reserve the space so apps stay inside |
 | `components/Drawer.qml` | A panel that grows out of a frame edge in the frame's colour, with curved joins |
-| `modules/Launcher.qml` | Bottom panel with one search field and several modes: apps, mujo commands (`>`), wallpaper strip, clipboard history, keybindings, Wi-Fi networks (with a password prompt). Every list comes from `mujo ... --json` |
+| `modules/Launcher.qml` | Bottom panel with one search field and several modes: apps, mujo commands (`>`), wallpaper strip, clipboard history, keybindings, Wi-Fi networks (with a password prompt; the eye or Ctrl+S shows what is typed). Every list comes from `mujo ... --json` |
 | `modules/Session.qml` | Right panel: the power menu |
 | `modules/Dashboard.qml`, `services/Sys.qml`, `components/Ring.qml` | Top panel: date and calendar, gauges fed by `mujo sys --json`, media controls |
 | `modules/Popout.qml` | Beside the bar: details of a status icon or of the focused window while the pointer rests on it, and the menu of a tray icon |
@@ -101,7 +101,7 @@ Each command module calls `mujo_register NAME SUMMARY` and defines
 | `services/Weather.qml`, `Updates.qml` | The weather (`mujo weather`) and the count of pending packages (`mujo update check`), each asked again on a timer |
 | `modules/Osd.qml`, `Notifications.qml` | Volume/brightness panel on the right edge, shown when the keys are pressed; notification panel in the top-right corner |
 | `modules/Wallpaper.qml` | Background layer, one per screen |
-| `modules/Lock.qml`, `pam/password.conf`, `pam/fingerprint.conf` | Wayland session lock on every screen. The password is checked by PAM (`pam_unix`) on Enter; if a finger is enrolled with fprintd, the reader is checked alongside (`pam_fprintd`) the whole time. A marker file in the runtime directory exists while locked |
+| `modules/Lock.qml`, `pam/password.conf`, `pam/fingerprint.conf` | Wayland session lock on every screen. The password is checked by PAM (`pam_unix`) on Enter; if a finger is enrolled with fprintd, the reader is checked alongside (`pam_fprintd`) the whole time. The eye in the field, or Ctrl+S, shows the password while it is typed; it goes back to dots on every attempt. A marker file in the runtime directory exists while locked |
 | `components/` | `Anim` and `Fade` (the motion tokens), `Glyph`, `BarButton` |
 
 Clicks: the logo opens the launcher, a status icon opens its TUI (right click
