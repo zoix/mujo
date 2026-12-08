@@ -607,6 +607,13 @@ journal_count() {
   [ "$status" -eq 2 ]
   run mujo clip clear
   [ "$status" -eq 2 ]
+  run mujo clip delete 1 --json
+  [ "$(data '.deleted')" = true ]
+  run mujo clip list --json
+  [ "$(data '.entries | length')" = 1 ]
+  [ "$(data '.entries[0].id')" = 2 ]
+  run mujo clip delete 1
+  [ "$status" -ne 0 ]
   mujo clip clear --yes
   run mujo clip list --json
   [ "$(data '.entries | length')" = 0 ]

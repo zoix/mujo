@@ -12,7 +12,7 @@ screen. `SUPER` is the Windows key.
 | `SUPER + E` | File manager (yazi in Ghostty) |
 | `SUPER + Space` | Launcher (`mujo launch`); Tab or `>` switches to mujo's commands, Tab or Backspace back |
 | `SUPER + X` | System menu (`mujo menu`) |
-| `SUPER + V` | Clipboard history (`mujo clip`) |
+| `SUPER + V` | Clipboard history (`mujo clip`); Delete removes the selected entry |
 | ``SUPER + ` `` | Show or hide the drop-down terminal (`mujo term`) |
 | `SUPER + C` | Calculator in the launcher (`mujo calc`); typing `=` in the launcher gets there too |
 | `SUPER + .` | Emoji picker in the launcher (`mujo emoji`) |

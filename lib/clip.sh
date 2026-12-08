@@ -8,12 +8,15 @@ help_clip() {
 Usage: $MUJO_NAME clip [pick] [--window]
        $MUJO_NAME clip list [--limit N]
        $MUJO_NAME clip copy ID
+       $MUJO_NAME clip delete ID
        $MUJO_NAME clip clear --yes
 
 pick   Choose an entry with fzf and copy it back to the clipboard (the
-       default). Ctrl-X deletes the entry under the cursor. Needs Wayland.
+       default). Delete or Ctrl-X removes the entry under the cursor. Needs
+       Wayland.
 list   The history, newest first (default 50 entries).
 copy   Put the entry with that id (from 'list') back on the clipboard.
+delete Remove the entry with that id from the history. Cannot be undone.
 clear  Delete the whole history. Cannot be undone.
 EOF
 }
@@ -35,6 +38,16 @@ cmd_clip() {
         || die "$EXIT_FAIL" "could not copy entry $1"
       say "Copied entry $1 to the clipboard"
       jq -n --arg id "$1" '{id: $id, copied: true}' | emit
+      ;;
+    delete)
+      (( $# == 1 )) || usage_error "delete needs exactly one entry id (see '$MUJO_NAME clip list')"
+      [[ $1 =~ ^[0-9]+$ ]] || usage_error "an entry id is a number, got '$1'"
+      local row
+      row=$(cliphist list 2>/dev/null | awk -F'\t' -v id="$1" '$1 == id') || row=""
+      [[ -n $row ]] || die "$EXIT_FAIL" "there is no entry $1 in the clipboard history"
+      cliphist delete <<<"$row" || die "$EXIT_FAIL" "could not delete entry $1"
+      say "Deleted entry $1 from the clipboard history"
+      jq -n --arg id "$1" '{id: $id, deleted: true}' | emit
       ;;
     clear) clip_cmd_clear "$@" ;;
     *) usage_error "unknown subcommand '$sub'" ;;
@@ -82,11 +95,11 @@ clip_cmd_pick() {
   while true; do
     out=$(cliphist list 2>/dev/null \
       | tui_pick --delimiter '\t' --with-nth 2.. --prompt 'Clipboard > ' \
-          --header 'Enter copy   Ctrl-X delete' --expect=ctrl-x) || return 0
+          --header 'Enter copy   Delete remove' --expect=ctrl-x,del) || return 0
     key=$(sed -n 1p <<<"$out")
     row=$(sed -n 2p <<<"$out")
     [[ -n $row ]] || return 0
-    if [[ $key == ctrl-x ]]; then
+    if [[ $key == ctrl-x || $key == del ]]; then
       cliphist delete <<<"$row" || true
       continue
     fi

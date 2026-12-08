@@ -191,7 +191,7 @@ _mujo() {
           fi
           ;;
         shot) _values 'mode or option' region window screen text --no-save --no-copy --dir --lang ;;
-        clip) (( CURRENT == 2 )) && _values 'clip subcommand' pick list copy clear ;;
+        clip) (( CURRENT == 2 )) && _values 'clip subcommand' pick list copy delete clear ;;
         launch)
           if (( CURRENT == 2 )); then
             _values 'launch subcommand' pick list run

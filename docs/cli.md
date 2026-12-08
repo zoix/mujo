@@ -350,7 +350,9 @@ makes no request. `weather units [c|f]` mutates `weather_units`;
 
 `pick` (default, interactive), `list [--limit N]`: `{entries: [{id, preview}]}`,
 `copy ID`: put that entry back on the clipboard (`{id, copied}`; needs Wayland),
-`clear` (needs `--yes`, not reversible).
+`delete ID`: remove that entry from the history (`{id, deleted}`, not reversible),
+`clear` (needs `--yes`, not reversible). In the picker, and in the launcher's
+clipboard (`SUPER + V`), Delete removes the entry under the cursor.
 
 ## mujo launch
 

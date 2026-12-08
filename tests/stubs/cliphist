@@ -5,5 +5,11 @@ f=${STUB_STATE:?}/clip
 case $1 in
   list) cat "$f" ;;
   wipe) : >"$f" ;;
+  delete)
+    # Like the real one: the rows to drop come on stdin, the id leads each.
+    while IFS=$'\t' read -r id _; do
+      awk -F'\t' -v id="$id" '$1 != id' "$f" >"$f.new" && mv "$f.new" "$f"
+    done
+    ;;
   *) exit 1 ;;
 esac

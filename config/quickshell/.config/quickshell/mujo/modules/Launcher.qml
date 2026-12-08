@@ -2,7 +2,8 @@
 // one search field:
 //   apps        applications, most used first (mujo launch list)
 //   actions     every mujo menu entry; typing ">" in the apps mode gets here
-//   clipboard   the clipboard history (mujo clip list); Enter copies an entry
+//   clipboard   the clipboard history (mujo clip list); Enter copies an entry,
+//               Delete removes it from the history
 //   keys        the keybindings (mujo keys); Enter does what one does
 //   wifi        networks in range (mujo net scan); Enter connects, and a
 //               new protected network asks for its password in the field
@@ -34,6 +35,8 @@ Item {
     property var walls: []
     property string wallCurrent: ""
     property var clips: []
+    // Where the selection stays after an entry was removed (-1 = the top).
+    property int keepIndex: -1
     property var binds: []
     property var nets: []
     property var emoji: []
@@ -349,6 +352,17 @@ Item {
         root.query = "";
     }
 
+    // Delete, in the clipboard: take the selected entry out of the history.
+    // The row goes at once; mujo removes it from cliphist behind it.
+    function removeClip(): void {
+        const entry = root.results[list.currentIndex];
+        if (!entry)
+            return;
+        Mujo.run(["clip", "delete", entry.id]);
+        root.keepIndex = list.currentIndex;
+        root.clips = root.clips.filter(clip => clip.id !== entry.id);
+    }
+
     function move(step: int): void {
         const view = root.strip ? thumbs : list;
         if (view.count === 0)
@@ -429,7 +443,8 @@ Item {
     }
 
     onResultsChanged: {
-        list.currentIndex = 0;
+        list.currentIndex = root.keepIndex < 0 ? 0 : Math.max(0, Math.min(root.results.length - 1, root.keepIndex));
+        root.keepIndex = -1;
         if (root.strip) {
             const at = root.results.findIndex(entry => entry.path === root.wallCurrent);
             thumbs.currentIndex = Math.max(0, at);
@@ -712,6 +727,9 @@ Item {
                         root.move(1);
                     } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Left && root.strip || ctrl && event.key === Qt.Key_P || ctrl && event.key === Qt.Key_K) {
                         root.move(-1);
+                    } else if (event.key === Qt.Key_Delete && root.mode === "clipboard" && input.cursorPosition === input.text.length) {
+                        // With text after the cursor, Delete still edits the search.
+                        root.removeClip();
                     } else if (event.key === Qt.Key_Tab && root.passwordFor === "" && (root.mode === "apps" || root.mode === "actions")) {
                         // Tab switches between apps and mujo commands.
                         root.setMode(root.mode === "apps" ? "actions" : "apps");
@@ -728,7 +746,7 @@ Item {
                 anchors.left: input.left
                 anchors.verticalCenter: parent.verticalCenter
                 visible: input.text === ""
-                text: root.passwordFor !== "" ? "Password for " + root.passwordFor + ", then Enter; Ctrl+S shows it" : root.mode === "apps" ? "Search apps; Tab or > for mujo commands" : root.mode === "actions" ? "Search commands; Tab for apps" : root.mode === "clipboard" ? "Search the clipboard; Enter copies" : root.mode === "keys" ? "Search keybindings; Enter runs one" : root.mode === "wifi" ? "Search networks; Enter connects, Shift+Enter new password" : root.mode === "calc" ? "Calculate; Enter copies the result" : root.mode === "emoji" ? "Search emoji; Enter copies" : "Left and right to choose; Escape closes"
+                text: root.passwordFor !== "" ? "Password for " + root.passwordFor + ", then Enter; Ctrl+S shows it" : root.mode === "apps" ? "Search apps; Tab or > for mujo commands" : root.mode === "actions" ? "Search commands; Tab for apps" : root.mode === "clipboard" ? "Search the clipboard; Enter copies, Delete removes" : root.mode === "keys" ? "Search keybindings; Enter runs one" : root.mode === "wifi" ? "Search networks; Enter connects, Shift+Enter new password" : root.mode === "calc" ? "Calculate; Enter copies the result" : root.mode === "emoji" ? "Search emoji; Enter copies" : "Left and right to choose; Escape closes"
                 color: Tokens.textMuted
                 font.family: Tokens.fontFamily
                 font.pixelSize: Tokens.fontMd
