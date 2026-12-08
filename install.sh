@@ -1076,6 +1076,8 @@ system_files() {
     install_etc "$REPO/system/nvidia/nvidia-power-limit.service" /etc/systemd/system/nvidia-power-limit.service
     install_etc "$REPO/system/nvidia/nvidia-power-limit-resume.service" /etc/systemd/system/nvidia-power-limit-resume.service
   fi
+  # Stops fprintd on the way into sleep: started there, it hangs until killed.
+  has_fingerprint_reader && install_etc "$REPO/system/power/mujo-fingerprint-sleep.service" /etc/systemd/system/mujo-fingerprint-sleep.service
   if (( CHANGES > before )); then
     act "systemctl daemon-reload" sudo systemctl daemon-reload
   fi
@@ -1133,6 +1135,13 @@ system_services() {
       info "the card's limit is now ${gpu_now:-unknown} W; for $ANS_GPU_WATTS W before the next boot:"
       info "  sudo systemctl restart nvidia-power-limit.service"
     fi
+  fi
+  if ! has_fingerprint_reader; then
+    :
+  elif systemctl is-enabled -q mujo-fingerprint-sleep.service 2>/dev/null; then
+    ok "mujo-fingerprint-sleep.service is enabled"
+  else
+    act "enable mujo-fingerprint-sleep.service (keeps the fingerprint reader answering after sleep)" sudo systemctl enable mujo-fingerprint-sleep.service
   fi
 
   if systemctl is-enabled -q greetd.service 2>/dev/null; then

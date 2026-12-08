@@ -235,6 +235,10 @@ un_system() {
       un_act "disable $unit (the card keeps its limit until the next restart)" sudo systemctl disable "$unit"
     fi
   done
+  if systemctl is-enabled -q "$MUJO_NAME-fingerprint-sleep.service" 2>/dev/null; then
+    any=1
+    un_act "disable $MUJO_NAME-fingerprint-sleep.service (fprintd is left alone around sleep again)" sudo systemctl disable "$MUJO_NAME-fingerprint-sleep.service"
+  fi
   for manifest in "${manifests[@]}"; do
     dir=$(dirname -- "$manifest")
     while IFS= read -r entry; do
