@@ -321,7 +321,7 @@ EOF
 
 # ---------------------------------------------------------------- questions
 
-ANS_LAYOUT='' ANS_VARIANT='' ANS_OPTIONS='' ANS_TZ='' ANS_EDITOR='' ANS_BROWSER=''
+ANS_LAYOUT='' ANS_VARIANT='' ANS_OPTIONS='' ANS_TZ='' ANS_EDITOR='' ANS_BROWSER='' ANS_GPU_WATTS=''
 DO_DM=0 DO_LOCALE=0 DO_RETIRE=0 DO_REMOVE=0 DO_VICINAE=0 DO_FPRINT=0 DO_AUR=0 DO_AUTOLOGIN=0
 DM_CURRENT=''
 REPLACED_PRESENT=()
@@ -389,12 +389,31 @@ questions() {
 
   # Kept from the last run, also when this run does not ask (--skip-system).
   [[ $(cfg_get '.install.autologin') == true ]] && DO_AUTOLOGIN=1
+  ANS_GPU_WATTS=$(cfg_get '.install.gpu_power_limit')
   if (( ! SKIP_SYSTEM )); then
     # For a machine that must reach its desktop unattended (a remote desktop
     # host). Whoever switches the machine on is then in without a password.
     local auto_def=n
     (( DO_AUTOLOGIN )) && auto_def=y
     confirm DO_AUTOLOGIN "Log in as $USER automatically when the machine starts (no password at boot)?" "$auto_def"
+    # An NVIDIA card can be held below its full power draw (less heat and
+    # noise for a few percent of speed). Asked, never assumed.
+    if has_nvidia; then
+      local range lo='' hi=''
+      range=$(gpu_watt_range)
+      read -r lo hi <<<"$range"
+      def=$ANS_GPU_WATTS
+      [[ -n $def ]] || def=$(sed -n 's/^WATTS=//p' "$SYSROOT/etc/mujo/gpu-power-limit" 2>/dev/null || true)
+      while :; do
+        ask ANS_GPU_WATTS "Cap the NVIDIA card's power, in watts${lo:+ ($lo to $hi)}, or none" "${def:-none}"
+        [[ $ANS_GPU_WATTS == none ]] && break
+        if [[ $ANS_GPU_WATTS =~ ^[1-9][0-9]*$ ]] && { [[ -z $lo ]] || (( ANS_GPU_WATTS >= lo && ANS_GPU_WATTS <= hi )); }; then
+          break
+        fi
+        info "'$ANS_GPU_WATTS' is not a whole number of watts${lo:+ from $lo to $hi}"
+        is_interactive || fail "bad power cap '$ANS_GPU_WATTS' (install.gpu_power_limit in $(tilde "$MUJO_CONFIG_FILE"))"
+      done
+    fi
     # The AUR holds what the official repositories do not (Zen Browser, for
     # one). yay builds and installs from it, and with it there
     # `mujo pkg install` and `mujo update` cover the AUR too.
@@ -738,11 +757,13 @@ user_steps() {
     act "write $(tilde "$lz") (editor, your aliases, tool hooks)" do_write_new "$lz" "$(render_local_zsh "$ANS_EDITOR")"
   fi
 
+  [[ -n $ANS_GPU_WATTS ]] || ANS_GPU_WATTS=none
+
   # Answers, kept for the next run.
   local want have
   want=$(jq -cn --arg l "$ANS_LAYOUT" --arg v "$ANS_VARIANT" --arg o "$ANS_OPTIONS" --arg tz "$ANS_TZ" \
-    --arg e "$ANS_EDITOR" --arg b "$ANS_BROWSER" --argjson a "$( (( DO_AUTOLOGIN )) && echo true || echo false )" \
-    '{keyboard: {layout: $l, variant: $v, options: $o}, timezone: $tz, editor: $e, browser: $b, autologin: $a}')
+    --arg e "$ANS_EDITOR" --arg b "$ANS_BROWSER" --argjson a "$( (( DO_AUTOLOGIN )) && echo true || echo false )" --arg g "$ANS_GPU_WATTS" \
+    '{keyboard: {layout: $l, variant: $v, options: $o}, timezone: $tz, editor: $e, browser: $b, autologin: $a, gpu_power_limit: $g}')
   have=$(config_read | jq -c '.install // null')
   if [[ $want == "$have" ]]; then
     ok "answers already saved in $(tilde "$MUJO_CONFIG_FILE")"
@@ -842,6 +863,19 @@ stop_keepalive() {
 # through framework_tool) are left out everywhere else.
 is_framework() {
   [[ $(cat "$SYSROOT/sys/class/dmi/id/sys_vendor" 2>/dev/null) == Framework ]]
+}
+
+# True with NVIDIA's own driver installed. Its part of the install (the
+# power cap) is left out everywhere else.
+has_nvidia() {
+  [[ -x $SYSROOT/usr/bin/nvidia-smi ]]
+}
+
+# The lowest and highest power limit the card takes, in whole watts ("400
+# 600"); nothing if the driver does not say.
+gpu_watt_range() {
+  nvidia-smi --query-gpu=power.min_limit,power.max_limit --format=csv,noheader,nounits 2>/dev/null \
+    | awk -F', *' 'NR == 1 && $1 + 0 > 0 && $2 + 0 > 0 { printf "%d %d\n", $1 + 0.999, $2 }' || true
 }
 
 # The AUR helper that is installed: yay or paru.
@@ -1031,6 +1065,17 @@ system_files() {
   # Sets the charge limit again at every start: a Framework's firmware
   # forgets it. Other laptops keep it themselves.
   is_framework && install_etc "$REPO/system/power/mujo-charge-limit.service" /etc/systemd/system/mujo-charge-limit.service
+  # Sets the NVIDIA card's power cap again at every start and after sleep:
+  # the driver forgets it.
+  if has_nvidia && [[ $ANS_GPU_WATTS != none ]]; then
+    local gpu
+    gpu=$(mktemp)
+    printf 'WATTS=%s\n' "$ANS_GPU_WATTS" >"$gpu"
+    install_etc "$gpu" /etc/mujo/gpu-power-limit
+    rm -f -- "$gpu"
+    install_etc "$REPO/system/nvidia/nvidia-power-limit.service" /etc/systemd/system/nvidia-power-limit.service
+    install_etc "$REPO/system/nvidia/nvidia-power-limit-resume.service" /etc/systemd/system/nvidia-power-limit-resume.service
+  fi
   if (( CHANGES > before )); then
     act "systemctl daemon-reload" sudo systemctl daemon-reload
   fi
@@ -1066,6 +1111,28 @@ system_services() {
     ok "mujo-charge-limit.service is enabled"
   else
     act "enable mujo-charge-limit.service (keeps the battery charge limit across restarts)" sudo systemctl enable --now mujo-charge-limit.service
+  fi
+  # Enabled, never started here: setting the limit on a card that is in the
+  # middle of a job is for you to choose.
+  local -a gpu_units=(nvidia-power-limit.service nvidia-power-limit-resume.service)
+  if ! has_nvidia; then
+    :
+  elif [[ $ANS_GPU_WATTS == none ]]; then
+    if systemctl is-enabled -q "${gpu_units[0]}" 2>/dev/null || systemctl is-enabled -q "${gpu_units[1]}" 2>/dev/null; then
+      act "disable ${gpu_units[*]} (no power cap from the next boot)" sudo systemctl disable "${gpu_units[@]}"
+    fi
+  else
+    if systemctl is-enabled -q "${gpu_units[0]}" 2>/dev/null && systemctl is-enabled -q "${gpu_units[1]}" 2>/dev/null; then
+      ok "nvidia-power-limit.service is enabled (${ANS_GPU_WATTS} W)"
+    else
+      act "enable ${gpu_units[*]} (${ANS_GPU_WATTS} W from the next boot)" sudo systemctl enable "${gpu_units[@]}"
+    fi
+    local gpu_now
+    gpu_now=$(nvidia-smi --query-gpu=power.limit --format=csv,noheader,nounits 2>/dev/null | head -n 1) || gpu_now=''
+    if [[ ${gpu_now%.*} != "$ANS_GPU_WATTS" ]]; then
+      info "the card's limit is now ${gpu_now:-unknown} W; for $ANS_GPU_WATTS W before the next boot:"
+      info "  sudo systemctl restart nvidia-power-limit.service"
+    fi
   fi
 
   if systemctl is-enabled -q greetd.service 2>/dev/null; then

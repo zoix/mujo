@@ -84,6 +84,18 @@ that gives the battery charge limit to the firmware again at every start
 `mujo power limit` uses the kernel's own charge threshold, which the laptop
 keeps by itself, and a machine without a battery shows no battery at all.
 
+**NVIDIA cards.** With NVIDIA's driver installed, the installer asks whether
+to cap the card's power draw (default: none). Give a number of watts and it
+writes `/etc/mujo/gpu-power-limit` (`WATTS=450`) and enables
+`nvidia-power-limit.service`, which runs `nvidia-smi -pl` at every start,
+and `nvidia-power-limit-resume.service`, which does it again after sleep;
+the driver keeps the limit through neither. The installer never sets the
+limit on the running card, which may be in the middle of a job: it applies
+from the next boot, or at once with
+`sudo systemctl restart nvidia-power-limit.service`. To change the number
+later, edit the file and run that same command (or run the installer again;
+`none` takes the cap out).
+
 **Fingerprint.** On a machine with a fingerprint reader the installer asks
 whether `sudo` should accept a fingerprint (default: no). If you agree it
 installs `fprintd`, lets you enroll a finger, and puts `pam_fprintd.so` first

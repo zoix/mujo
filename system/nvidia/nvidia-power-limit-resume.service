@@ -1,0 +1,17 @@
+# Installed by mujo as /etc/systemd/system/nvidia-power-limit-resume.service.
+# The power limit can also be lost while the machine sleeps. This runs on the
+# way back from suspend or hibernation and has nvidia-power-limit.service set
+# the limit again. (That unit stays "active" once it has run, so sleep cannot
+# start it a second time by itself.) try-restart: nothing happens while the
+# limit was never applied or the unit was stopped by hand.
+[Unit]
+Description=mujo: cap the NVIDIA card's power draw again after sleep
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+After=nvidia-resume.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl try-restart nvidia-power-limit.service
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

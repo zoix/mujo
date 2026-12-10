@@ -1,0 +1,26 @@
+# Installed by mujo as /etc/systemd/system/nvidia-power-limit.service.
+# The NVIDIA driver forgets a power limit at every restart, so the cap kept
+# in /etc/mujo/gpu-power-limit (one line: WATTS=450) is set again here.
+# To change it: edit that file, then
+#   sudo systemctl restart nvidia-power-limit.service
+# That sets the new limit at once, also on a card that is working.
+# The driver is loaded by udev, which no unit here can wait for by name:
+# nvidia-smi loads it itself when needed, and a failed try is repeated.
+[Unit]
+Description=mujo: cap the NVIDIA card's power draw
+ConditionPathExists=/etc/mujo/gpu-power-limit
+ConditionPathExists=/usr/bin/nvidia-smi
+After=systemd-modules-load.service nvidia-persistenced.service
+StartLimitIntervalSec=120
+StartLimitBurst=6
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/mujo/gpu-power-limit
+ExecStart=/usr/bin/nvidia-smi -pl ${WATTS}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
