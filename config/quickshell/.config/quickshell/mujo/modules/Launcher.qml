@@ -6,7 +6,8 @@
 //               Delete removes it from the history
 //   keys        the keybindings (mujo keys); Enter does what one does
 //   wifi        networks in range (mujo net scan); Enter connects, and a
-//               new protected network asks for its password in the field
+//               new protected network asks for its password in the field;
+//               Delete, pressed twice, forgets a saved network
 //   calc        a calculator (mujo calc); typing "=" in the apps mode gets
 //               here, and Enter copies the result
 //   emoji       emoji by name (mujo emoji list); Enter copies one
@@ -47,6 +48,9 @@ Item {
     // Whether the password being typed is shown as text (the eye, or Ctrl+S).
     property bool reveal: false
     onPasswordForChanged: root.reveal = false
+    // The saved network Delete was pressed on once ("" = none). Forgetting
+    // deletes its password for good, so it takes a second Delete.
+    property string forgetArmed: ""
     property string query: ""
     readonly property var source: passwordFor !== "" ? [] : mode === "apps" ? apps : mode === "actions" ? actions : mode === "clipboard" ? clips : mode === "keys" ? binds : mode === "wifi" ? nets : mode === "emoji" ? emoji : mode === "calc" ? [] : walls
     readonly property var results: mode === "calc" ? (answer !== "" ? [{
@@ -55,6 +59,7 @@ Item {
 
     // The calculator works the answer out a moment after typing stops.
     onQueryChanged: {
+        root.forgetArmed = "";
         if (root.mode !== "calc")
             return;
         if (root.query.trim() === "")
@@ -139,6 +144,8 @@ Item {
         case "keys":
             return entry.keys ?? "";
         case "wifi":
+            if (root.forgetArmed !== "" && entry.ssid === root.forgetArmed)
+                return "Delete again to forget this network and its password";
             return (entry.signal ?? 0) + "%  " + (entry.security ?? "") + (entry.in_use ? "  connected" : entry.saved ? "  saved" : "");
         default:
             return "";
@@ -228,6 +235,7 @@ Item {
 
     onModeChanged: {
         root.passwordFor = "";
+        root.forgetArmed = "";
         if (root.active)
             root.reload();
     }
@@ -363,7 +371,27 @@ Item {
         root.clips = root.clips.filter(clip => clip.id !== entry.id);
     }
 
+    // Delete, on a saved network: the first press asks, the second forgets.
+    // The network stays in the list while it is in range, no longer saved.
+    function forgetNet(): void {
+        const entry = root.results[list.currentIndex];
+        if (!entry || !entry.saved)
+            return;
+        if (root.forgetArmed !== entry.ssid) {
+            root.forgetArmed = entry.ssid;
+            return;
+        }
+        root.forgetArmed = "";
+        Mujo.run(["net", "forget", entry.ssid, "--yes"]);
+        root.keepIndex = list.currentIndex;
+        root.nets = root.nets.map(net => net.ssid === entry.ssid ? Object.assign({}, net, {
+                saved: false,
+                in_use: false
+            }) : net);
+    }
+
     function move(step: int): void {
+        root.forgetArmed = "";
         const view = root.strip ? thumbs : list;
         if (view.count === 0)
             return;
@@ -372,6 +400,7 @@ Item {
 
     onActiveChanged: {
         if (!active) {
+            root.forgetArmed = "";
             if (settle.running)
                 root.applyWallpaper();
             // A preview that was not applied does not outlive the strip.
@@ -730,6 +759,8 @@ Item {
                     } else if (event.key === Qt.Key_Delete && root.mode === "clipboard" && input.cursorPosition === input.text.length) {
                         // With text after the cursor, Delete still edits the search.
                         root.removeClip();
+                    } else if (event.key === Qt.Key_Delete && root.mode === "wifi" && root.passwordFor === "" && input.cursorPosition === input.text.length) {
+                        root.forgetNet();
                     } else if (event.key === Qt.Key_Tab && root.passwordFor === "" && (root.mode === "apps" || root.mode === "actions")) {
                         // Tab switches between apps and mujo commands.
                         root.setMode(root.mode === "apps" ? "actions" : "apps");
@@ -746,7 +777,7 @@ Item {
                 anchors.left: input.left
                 anchors.verticalCenter: parent.verticalCenter
                 visible: input.text === ""
-                text: root.passwordFor !== "" ? "Password for " + root.passwordFor + ", then Enter; Ctrl+S shows it" : root.mode === "apps" ? "Search apps; Tab or > for mujo commands" : root.mode === "actions" ? "Search commands; Tab for apps" : root.mode === "clipboard" ? "Search the clipboard; Enter copies, Delete removes" : root.mode === "keys" ? "Search keybindings; Enter runs one" : root.mode === "wifi" ? "Search networks; Enter connects, Shift+Enter new password" : root.mode === "calc" ? "Calculate; Enter copies the result" : root.mode === "emoji" ? "Search emoji; Enter copies" : "Left and right to choose; Escape closes"
+                text: root.passwordFor !== "" ? "Password for " + root.passwordFor + ", then Enter; Ctrl+S shows it" : root.mode === "apps" ? "Search apps; Tab or > for mujo commands" : root.mode === "actions" ? "Search commands; Tab for apps" : root.mode === "clipboard" ? "Search the clipboard; Enter copies, Delete removes" : root.mode === "keys" ? "Search keybindings; Enter runs one" : root.mode === "wifi" ? "Enter connects, Shift+Enter new password, Delete forgets" : root.mode === "calc" ? "Calculate; Enter copies the result" : root.mode === "emoji" ? "Search emoji; Enter copies" : "Left and right to choose; Escape closes"
                 color: Tokens.textMuted
                 font.family: Tokens.fontFamily
                 font.pixelSize: Tokens.fontMd
